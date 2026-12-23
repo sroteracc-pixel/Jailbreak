@@ -238,6 +238,134 @@ app.get('/api/games', (req, res) => {
   res.json(GAMES);
 });
 
+// ============================================================
+// Auto Game Adder + Icon Refresher
+// ============================================================
+function steamSearch(q) {
+  return new Promise((resolve) => {
+    const req = https.request({
+      hostname: 'store.steampowered.com',
+      path: `/api/storesearch/?term=${encodeURIComponent(q)}&l=english&cc=US`,
+      method: 'GET',
+      headers: { 'User-Agent': 'pablo-rpc/2.0' },
+    }, (res) => {
+      let body = '';
+      res.on('data', chunk => body += chunk);
+      res.on('end', () => { try { resolve(JSON.parse(body)); } catch { resolve({ items: [] }); } });
+    });
+    req.on('error', () => resolve({ items: [] }));
+    req.end();
+  });
+}
+
+function getEmoji(type) {
+  return { 0: '🎮', 1: '📺', 2: '🎵', 3: '🎬', 5: '🏆' }[type] || '🎮';
+}
+
+function saveGames() {
+  const content = 'module.exports = ' + JSON.stringify(GAMES, null, 2) + ';\n';
+  fs.writeFileSync(path.join(__dirname, 'games.js'), content);
+  delete require.cache[require.resolve('./games')];
+  try {
+    execSync('git add games.js && git commit -m "Auto: games updated" && git push origin ' + UPDATE_BRANCH, {
+      cwd: __dirname, timeout: 30000, stdio: 'pipe',
+    });
+    log('[Games] Pushed to GitHub');
+  } catch (e) {
+    log('[Games] Git push skipped');
+  }
+}
+
+// Search Steam for games with icons
+app.get('/api/games/search', async (req, res) => {
+  const q = req.query.q;
+  if (!q || q.length < 2) return res.json([]);
+  try {
+    const results = await steamSearch(q);
+    const games = (results.items || []).slice(0, 10).map(item => ({
+      name: item.name,
+      appId: item.id,
+      icon: `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/header.jpg`,
+      capsule: `https://cdn.cloudflare.steamstatic.com/steam/apps/${item.id}/capsule_231x87.jpg`,
+    }));
+    res.json(games);
+  } catch (e) {
+    res.json([]);
+  }
+});
+
+// Add a game with its icon
+app.post('/api/games/add', (req, res) => {
+  const { name, details, state, type, icon, category } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name required' });
+  const cat = category || 'Custom';
+  let catObj = GAMES.find(c => c.cat.toLowerCase() === cat.toLowerCase());
+  if (!catObj) { catObj = { cat, items: [] }; GAMES.push(catObj); }
+  if (catObj.items.some(g => g.n.toLowerCase() === name.toLowerCase())) {
+    return res.status(400).json({ error: 'Already exists' });
+  }
+  const newGame = { n: name, e: getEmoji(type || 0), d: details || 'Playing', s: state || '', t: type || 0 };
+  if (icon) newGame.icon = icon;
+  catObj.items.push(newGame);
+  saveGames();
+  log(`[Games] Added: ${name} → ${cat}`);
+  res.json({ ok: true, game: newGame });
+});
+
+// Remove a game
+app.delete('/api/games/remove', (req, res) => {
+  const { name } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name required' });
+  for (const cat of GAMES) {
+    const idx = cat.items.findIndex(g => g.n.toLowerCase() === name.toLowerCase());
+    if (idx !== -1) { cat.items.splice(idx, 1); saveGames(); return res.json({ ok: true }); }
+  }
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Icon refresh - updates all game icons from Steam every 24h
+async function refreshIcons() {
+  log('[Icons] Starting icon refresh...');
+  let updated = 0;
+  for (const cat of GAMES) {
+    for (const game of cat.items) {
+      try {
+        const results = await steamSearch(game.n);
+        const match = (results.items || []).find(i =>
+          i.name.toLowerCase() === game.n.toLowerCase() ||
+          i.name.toLowerCase().includes(game.n.toLowerCase().split(':')[0])
+        );
+        if (match) {
+          const newIcon = `https://cdn.cloudflare.steamstatic.com/steam/apps/${match.id}/header.jpg`;
+          if (game.icon !== newIcon) {
+            game.icon = newIcon;
+            updated++;
+          }
+        }
+      } catch (e) {}
+      // Rate limit: wait 1.5s between searches
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  if (updated > 0) {
+    saveGames();
+    log(`[Icons] Refreshed ${updated} game icons`);
+  } else {
+    log('[Icons] All icons up to date');
+  }
+}
+
+// Refresh icons every 24 hours
+setInterval(refreshIcons, 24 * 60 * 60 * 1000);
+// First refresh after 1 minute
+setTimeout(refreshIcons, 60000);
+
+// Force icon refresh endpoint
+app.post('/api/games/refresh-icons', (req, res) => {
+  refreshIcons();
+  res.json({ ok: true, message: 'Icon refresh started' });
+});
+
 app.get('/api/updates', (req, res) => {
   res.json({
     tracking: `${REPO_OWNER}/${REPO_NAME}@${UPDATE_BRANCH}`,

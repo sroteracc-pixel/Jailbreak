@@ -143,6 +143,22 @@ a { color: var(--accent); text-decoration: none; }
         <input type="text" id="game-search" placeholder="Search games..." oninput="filterGames()">
       </div>
       <div id="game-list"></div>
+      <div style="padding: 8px 12px; margin-top: 8px;">
+        <button class="btn btn-outline btn-sm" style="width:100%" onclick="toggleAddGame()">+ Add Game</button>
+      </div>
+      <div id="add-game-panel" class="hidden" style="padding: 8px 12px;">
+        <input type="text" id="steam-search" placeholder="Search Steam for a game..."
+          style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--bg4);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;outline:none;margin-bottom:8px;"
+          oninput="searchSteam()">
+        <div id="steam-results"></div>
+        <div style="margin-top:8px;">
+          <select id="add-category" style="width:100%;padding:6px 10px;border-radius:6px;border:1px solid var(--bg4);background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;margin-bottom:6px;">
+            <option value="Custom">Custom</option>
+          </select>
+          <input type="text" id="new-category" placeholder="Or new category name..."
+            style="width:100%;padding:6px 10px;border-radius:6px;border:1px solid var(--bg4);background:var(--bg2);color:var(--text);font-size:12px;font-family:inherit;outline:none;">
+        </div>
+      </div>
     </div>
 
     <!-- Editor -->
@@ -581,6 +597,70 @@ setInterval(async () => {
     }
   } catch (e) {}
 }, 15000);
+
+// ============================================================
+// Steam Game Search + Add
+// ============================================================
+let searchTimeout = null;
+function toggleAddGame() {
+  const panel = document.getElementById('add-game-panel');
+  panel.classList.toggle('hidden');
+  // Populate category dropdown
+  const sel = document.getElementById('add-category');
+  sel.innerHTML = '<option value="Custom">Custom</option>';
+  GAMES.forEach(cat => {
+    const opt = document.createElement('option');
+    opt.value = cat.cat; opt.textContent = cat.cat;
+    sel.appendChild(opt);
+  });
+}
+
+function searchSteam() {
+  clearTimeout(searchTimeout);
+  const q = document.getElementById('steam-search').value.trim();
+  if (q.length < 2) { document.getElementById('steam-results').innerHTML = ''; return; }
+  searchTimeout = setTimeout(async () => {
+    try {
+      const res = await fetch('/api/games/search?q=' + encodeURIComponent(q));
+      const games = await res.json();
+      const container = document.getElementById('steam-results');
+      container.innerHTML = '';
+      games.forEach(g => {
+        const item = document.createElement('div');
+        item.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;margin-bottom:4px;';
+        item.onmouseenter = () => item.style.background = 'var(--bg4)';
+        item.onmouseleave = () => item.style.background = '';
+        item.innerHTML = `<img src="${g.capsule}" style="width:40px;height:15px;border-radius:3px;object-fit:cover"><span style="font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.name}</span>`;
+        item.onclick = () => addSteamGame(g);
+        container.appendChild(item);
+      });
+    } catch (e) {}
+  }, 400);
+}
+
+async function addSteamGame(g) {
+  const cat = document.getElementById('new-category').value.trim() || document.getElementById('add-category').value;
+  try {
+    const res = await fetch('/api/games/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: g.name, details: 'Playing', state: '', type: 0, icon: g.icon, category: cat }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      // Reload games
+      const gRes = await fetch('/api/games');
+      GAMES = await gRes.json();
+      renderGames(GAMES);
+      document.getElementById('steam-search').value = '';
+      document.getElementById('steam-results').innerHTML = '';
+      document.getElementById('add-game-panel').classList.add('hidden');
+    } else {
+      const err = await res.json();
+      alert(err.error);
+    }
+  } catch (e) { alert('Failed to add'); }
+}
 </script>
 
 </body>
