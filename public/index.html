@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pablo RPC</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0a0a0f; --bg2: #12121a; --bg3: #1a1a26; --bg4: #22222f;
+  --text: #e4e4e8; --text2: #9898a6; --text3: #6a6a7a;
+  --accent: #5865f2; --accent2: #4752c4; --green: #57f287; --red: #ed4245;
+  --yellow: #fee75c; --radius: 12px;
+}
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+a { color: var(--accent); text-decoration: none; }
+
+/* Layout */
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+.header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--bg3); }
+.logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.logo span { color: var(--accent); }
+.user-bar { display: flex; align-items: center; gap: 12px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; }
+.username { font-weight: 600; font-size: 14px; }
+.btn { padding: 8px 18px; border-radius: 8px; border: none; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent2); }
+.btn-danger { background: var(--red); color: white; }
+.btn-outline { background: transparent; border: 1px solid var(--bg4); color: var(--text2); }
+.btn-outline:hover { border-color: var(--accent); color: var(--text); }
+.btn-sm { padding: 6px 12px; font-size: 12px; }
+
+/* Main */
+.main { display: flex; flex: 1; }
+.sidebar { width: 300px; border-right: 1px solid var(--bg3); padding: 16px; overflow-y: auto; }
+.editor { flex: 1; padding: 24px; overflow-y: auto; }
+.preview-panel { width: 320px; border-left: 1px solid var(--bg3); padding: 24px; }
+
+/* Search */
+.search { position: relative; margin-bottom: 16px; }
+.search input { width: 100%; padding: 10px 14px 10px 36px; border-radius: 8px; border: 1px solid var(--bg4); background: var(--bg2); color: var(--text); font-size: 14px; font-family: inherit; outline: none; }
+.search input:focus { border-color: var(--accent); }
+.search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text3); font-size: 14px; }
+
+/* Categories */
+.cat-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text3); padding: 8px 12px; letter-spacing: 1px; }
+.game-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: background 0.15s; }
+.game-item:hover { background: var(--bg3); }
+.game-item.active { background: var(--accent); }
+.game-emoji { font-size: 20px; width: 28px; text-align: center; }
+.game-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Editor */
+.editor h2 { font-size: 18px; margin-bottom: 20px; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.field input, .field select, .field textarea { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--bg4); background: var(--bg2); color: var(--text); font-size: 14px; font-family: inherit; outline: none; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+.field select { cursor: pointer; }
+.field-row { display: flex; gap: 12px; }
+.field-row .field { flex: 1; }
+.timestamp-opts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.timestamp-opts .chip { padding: 6px 14px; border-radius: 20px; background: var(--bg3); font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; }
+.timestamp-opts .chip.active { background: var(--accent); border-color: var(--accent); }
+.actions { display: flex; gap: 10px; margin-top: 24px; }
+
+/* Preview */
+.preview-panel h3 { font-size: 14px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 16px; }
+.discord-card { background: var(--bg3); border-radius: 8px; overflow: hidden; }
+.dc-header { padding: 12px 16px; font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
+.dc-body { padding: 0 16px 16px; }
+.dc-game { display: flex; gap: 12px; }
+.dc-icon { width: 60px; height: 60px; border-radius: 8px; background: var(--bg4); display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
+.dc-info { flex: 1; min-width: 0; }
+.dc-name { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.dc-details, .dc-state { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-time { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+/* Status */
+.status-bar { padding: 12px 16px; background: var(--bg2); border-top: 1px solid var(--bg3); display: flex; align-items: center; justify-content: space-between; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; display: inline-block; }
+.status-dot.on { background: var(--green); }
+.status-dot.off { background: var(--red); }
+.status-text { font-size: 12px; color: var(--text2); display: flex; align-items: center; }
+
+/* Login Screen */
+.login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 24px; }
+.login-screen h1 { font-size: 36px; font-weight: 700; }
+.login-screen h1 span { color: var(--accent); }
+.login-screen p { color: var(--text2); font-size: 16px; max-width: 400px; text-align: center; }
+.btn-discord { background: var(--accent); color: white; padding: 14px 32px; font-size: 16px; border-radius: 10px; border: none; cursor: pointer; font-weight: 700; font-family: inherit; display: flex; align-items: center; gap: 10px; transition: background 0.2s; }
+.btn-discord:hover { background: var(--accent2); }
+.btn-discord svg { width: 24px; height: 24px; }
+
+/* Token modal */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal { background: var(--bg2); border: 1px solid var(--bg4); border-radius: 16px; padding: 28px; width: 420px; max-width: 90vw; }
+.modal h3 { margin-bottom: 8px; }
+.modal p { font-size: 13px; color: var(--text2); margin-bottom: 16px; }
+.modal .field { margin-bottom: 16px; }
+.modal .actions { justify-content: flex-end; }
+.hidden { display: none !important; }
+
+/* Mobile */
+@media (max-width: 900px) {
+  .main { flex-direction: column; }
+  .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--bg3); max-height: 300px; }
+  .preview-panel { width: 100%; border-left: none; border-top: 1px solid var(--bg3); }
+}
+</style>
+</head>
+<body>
+
+<!-- Login Screen -->
+<div id="login-screen" class="login-screen">
+  <h1><span>Pablo</span> RPC</h1>
+  <p>Custom Discord Rich Presence — connect your account, pick a game, and go live 24/7.</p>
+  <button class="btn-discord" onclick="loginDiscord()">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
+    Login with Discord
+  </button>
+</div>
+
+<!-- App -->
+<div id="app" class="app hidden">
+  <div class="header">
+    <div class="logo">⚡ <span>Pablo</span> RPC</div>
+    <div class="user-bar">
+      <span class="status-text"><span id="status-dot" class="status-dot off"></span> <span id="status-label">Disconnected</span></span>
+      <img id="user-avatar" class="avatar" src="" alt="">
+      <span id="user-name" class="username"></span>
+      <button class="btn btn-outline btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- Sidebar: Game Picker -->
+    <div class="sidebar">
+      <div class="search">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="game-search" placeholder="Search games..." oninput="filterGames()">
+      </div>
+      <div id="game-list"></div>
+    </div>
+
+    <!-- Editor -->
+    <div class="editor">
+      <h2>🎮 Activity Editor</h2>
+
+      <div id="token-section">
+        <div class="field">
+          <label>Discord Token</label>
+          <div style="display: flex; gap: 8px;">
+            <input type="password" id="token-input" placeholder="Paste your Discord token for 24/7 RPC...">
+            <button class="btn btn-primary btn-sm" onclick="connectToken()">Connect</button>
+          </div>
+          <p style="font-size: 11px; color: var(--text3); margin-top: 4px;">Token is used server-side for Gateway presence. Never shared.</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Game Name</label>
+        <input type="text" id="f-name" placeholder="e.g. Grand Theft Auto VI" oninput="updatePreview()">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Details (Line 1)</label>
+          <input type="text" id="f-details" placeholder="e.g. Story Mode" oninput="updatePreview()">
+        </div>
+        <div class="field">
+          <label>State (Line 2)</label>
+          <input type="text" id="f-state" placeholder="e.g. Vice City" oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Activity Type</label>
+        <select id="f-type" onchange="updatePreview()">
+          <option value="0">Playing</option>
+          <option value="1">Streaming</option>
+          <option value="2">Listening to</option>
+          <option value="3">Watching</option>
+          <option value="5">Competing in</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Timestamp</label>
+        <div class="timestamp-opts">
+          <div class="chip active" data-ts="none" onclick="setTimestamp('none')">None</div>
+          <div class="chip" data-ts="elapsed" onclick="setTimestamp('elapsed')">Elapsed</div>
+          <div class="chip" data-ts="custom" onclick="setTimestamp('custom')">Custom Hours</div>
+        </div>
+        <div id="custom-hours" class="hidden" style="margin-top: 8px;">
+          <input type="number" id="f-hours" placeholder="Hours played" min="0" step="0.5" value="1" oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Large Image URL</label>
+          <input type="text" id="f-largeimg" placeholder="https://..." oninput="updatePreview()">
+        </div>
+        <div class="field">
+          <label>Large Image Text</label>
+          <input type="text" id="f-largetxt" placeholder="Tooltip text" oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Small Image URL</label>
+          <input type="text" id="f-smallimg" placeholder="https://..." oninput="updatePreview()">
+        </div>
+        <div class="field">
+          <label>Small Image Text</label>
+          <input type="text" id="f-smalltxt" placeholder="Tooltip text" oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Button 1 Label</label>
+          <input type="text" id="f-btn1" placeholder="e.g. Join Server" oninput="updatePreview()">
+        </div>
+        <div class="field">
+          <label>Button 1 URL</label>
+          <input type="text" id="f-btn1url" placeholder="https://..." oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Button 2 Label</label>
+          <input type="text" id="f-btn2" placeholder="" oninput="updatePreview()">
+        </div>
+        <div class="field">
+          <label>Button 2 URL</label>
+          <input type="text" id="f-btn2url" placeholder="https://..." oninput="updatePreview()">
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" onclick="pushActivity()">🚀 Push Activity</button>
+        <button class="btn btn-outline" onclick="clearActivity()">Clear</button>
+      </div>
+    </div>
+
+    <!-- Preview -->
+    <div class="preview-panel">
+      <h3>Live Preview</h3>
+      <div class="discord-card">
+        <div class="dc-header">Playing a game</div>
+        <div class="dc-body">
+          <div class="dc-game">
+            <div class="dc-icon" id="p-icon">🎮</div>
+            <div class="dc-info">
+              <div class="dc-name" id="p-name">Select a game</div>
+              <div class="dc-details" id="p-details"></div>
+              <div class="dc-state" id="p-state"></div>
+              <div class="dc-time" id="p-time"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 16px; padding: 12px; background: var(--bg3); border-radius: 8px;">
+        <div style="font-size: 12px; color: var(--text3); margin-bottom: 4px;">CONNECTION</div>
+        <div id="conn-status" style="font-size: 13px; color: var(--text2);">Not connected</div>
+        <div id="conn-uptime" style="font-size: 11px; color: var(--text3); margin-top: 2px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span class="status-text">Pablo RPC v1.0</span>
+    <span class="status-text" id="active-game">No active presence</span>
+  </div>
+</div>
+
+<script>
+let SESSION = null;
+let GAMES = [];
+let currentTimestamp = 'none';
+
+// ============================================================
+// Init
+// ============================================================
+window.addEventListener('DOMContentLoaded', async () => {
+  const params = new URLSearchParams(location.search);
+  const sid = params.get('sid');
+  const error = params.get('error');
+
+  if (error) {
+    alert('Login failed: ' + error);
+    history.replaceState(null, '', '/');
+  }
+
+  if (sid) {
+    SESSION = sid;
+    localStorage.setItem('pablo-sid', sid);
+    history.replaceState(null, '', '/');
+  } else {
+    SESSION = localStorage.getItem('pablo-sid');
+  }
+
+  if (SESSION) {
+    try {
+      const res = await fetch('/api/me', { headers: { 'x-session': SESSION } });
+      if (res.ok) {
+        const data = await res.json();
+        showApp(data);
+      } else {
+        SESSION = null;
+        localStorage.removeItem('pablo-sid');
+      }
+    } catch (e) {}
+  }
+
+  // Load games
+  try {
+    const res = await fetch('/api/games');
+    GAMES = await res.json();
+    renderGames(GAMES);
+  } catch (e) {}
+});
+
+// ============================================================
+// Auth
+// ============================================================
+function loginDiscord() {
+  window.location.href = '/login';
+}
+
+function logout() {
+  if (SESSION) fetch('/api/disconnect', { method: 'POST', headers: { 'x-session': SESSION } });
+  SESSION = null;
+  localStorage.removeItem('pablo-sid');
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+}
+
+function showApp(data) {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+
+  const user = data.user;
+  document.getElementById('user-name').textContent = user.username;
+  const avatarUrl = user.avatar
+    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64`
+    : `https://cdn.discordapp.com/embed/avatars/${parseInt(user.id) % 5}.png`;
+  document.getElementById('user-avatar').src = avatarUrl;
+
+  if (data.connected) {
+    setConnected(true);
+    if (data.activity) {
+      fillEditor(data.activity);
+    }
+  }
+}
+
+// ============================================================
+// Token Connect
+// ============================================================
+async function connectToken() {
+  const token = document.getElementById('token-input').value.trim();
+  if (!token) return alert('Enter your Discord token');
+
+  const res = await fetch('/api/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session': SESSION },
+    body: JSON.stringify({ token }),
+  });
+
+  if (res.ok) {
+    setConnected(true);
+    document.getElementById('token-input').value = '';
+    document.getElementById('token-input').type = 'password';
+  } else {
+    const err = await res.json();
+    alert('Connection failed: ' + err.error);
+  }
+}
+
+function setConnected(on) {
+  document.getElementById('status-dot').className = 'status-dot ' + (on ? 'on' : 'off');
+  document.getElementById('status-label').textContent = on ? 'Connected' : 'Disconnected';
+  document.getElementById('conn-status').textContent = on ? '🟢 Gateway connected' : '🔴 Not connected';
+  document.getElementById('conn-status').style.color = on ? 'var(--green)' : 'var(--red)';
+}
+
+// ============================================================
+// Game List
+// ============================================================
+function renderGames(games) {
+  const container = document.getElementById('game-list');
+  container.innerHTML = '';
+
+  games.forEach(cat => {
+    const label = document.createElement('div');
+    label.className = 'cat-label';
+    label.textContent = cat.cat;
+    container.appendChild(label);
+
+    cat.items.forEach(game => {
+      const item = document.createElement('div');
+      item.className = 'game-item';
+      item.innerHTML = `<span class="game-emoji">${game.e}</span><span class="game-name">${game.n}</span>`;
+      item.onclick = () => selectGame(game, item);
+      container.appendChild(item);
+    });
+  });
+}
+
+function filterGames() {
+  const q = document.getElementById('game-search').value.toLowerCase();
+  if (!q) return renderGames(GAMES);
+
+  const filtered = GAMES.map(cat => ({
+    cat: cat.cat,
+    items: cat.items.filter(g => g.n.toLowerCase().includes(q)),
+  })).filter(cat => cat.items.length > 0);
+
+  renderGames(filtered);
+}
+
+function selectGame(game, el) {
+  document.querySelectorAll('.game-item').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+
+  document.getElementById('f-name').value = game.n;
+  document.getElementById('f-details').value = game.d || '';
+  document.getElementById('f-state').value = game.s || '';
+  document.getElementById('f-type').value = game.t || 0;
+
+  updatePreview();
+}
+
+function fillEditor(activity) {
+  document.getElementById('f-name').value = activity.name || '';
+  document.getElementById('f-details').value = activity.details || '';
+  document.getElementById('f-state').value = activity.state || '';
+  document.getElementById('f-type').value = activity.type || 0;
+  updatePreview();
+}
+
+// ============================================================
+// Timestamp
+// ============================================================
+function setTimestamp(type) {
+  currentTimestamp = type;
+  document.querySelectorAll('.timestamp-opts .chip').forEach(c => c.classList.toggle('active', c.dataset.ts === type));
+  document.getElementById('custom-hours').classList.toggle('hidden', type !== 'custom');
+  updatePreview();
+}
+
+// ============================================================
+// Preview
+// ============================================================
+function updatePreview() {
+  const name = document.getElementById('f-name').value || 'Select a game';
+  const details = document.getElementById('f-details').value;
+  const state = document.getElementById('f-state').value;
+  const type = parseInt(document.getElementById('f-type').value);
+
+  const labels = { 0: 'Playing a game', 1: 'Live on Twitch', 2: 'Listening to', 3: 'Watching', 5: 'Competing in' };
+
+  document.getElementById('p-name').textContent = name;
+  document.getElementById('p-details').textContent = details;
+  document.getElementById('p-state').textContent = state;
+
+  const header = document.querySelector('.dc-header');
+  header.textContent = labels[type] || 'Playing a game';
+
+  // Time preview
+  const timeEl = document.getElementById('p-time');
+  if (currentTimestamp === 'elapsed') {
+    timeEl.textContent = '00:00:01 elapsed';
+  } else if (currentTimestamp === 'custom') {
+    const hrs = parseFloat(document.getElementById('f-hours').value) || 1;
+    const h = Math.floor(hrs);
+    const m = Math.floor((hrs - h) * 60);
+    timeEl.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00 elapsed`;
+  } else {
+    timeEl.textContent = '';
+  }
+}
+
+// ============================================================
+// Push / Clear
+// ============================================================
+async function pushActivity() {
+  if (!SESSION) return alert('Not logged in');
+
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) return alert('Enter a game name');
+
+  const activity = {
+    name,
+    type: parseInt(document.getElementById('f-type').value),
+    _timestamp: currentTimestamp,
+  };
+
+  const details = document.getElementById('f-details').value.trim();
+  const state = document.getElementById('f-state').value.trim();
+  if (details) activity.details = details;
+  if (state) activity.state = state;
+
+  if (currentTimestamp === 'custom') {
+    activity._customHours = parseFloat(document.getElementById('f-hours').value) || 1;
+  }
+
+  // Large image
+  const largeImg = document.getElementById('f-largeimg').value.trim();
+  const largeTxt = document.getElementById('f-largetxt').value.trim();
+  if (largeImg) {
+    activity.assets = activity.assets || {};
+    activity.assets.large_image = largeImg;
+    if (largeTxt) activity.assets.large_text = largeTxt;
+  }
+
+  // Small image
+  const smallImg = document.getElementById('f-smallimg').value.trim();
+  const smallTxt = document.getElementById('f-smalltxt').value.trim();
+  if (smallImg) {
+    activity.assets = activity.assets || {};
+    activity.assets.small_image = smallImg;
+    if (smallTxt) activity.assets.small_text = smallTxt;
+  }
+
+  // Buttons
+  const btn1 = document.getElementById('f-btn1').value.trim();
+  const btn1url = document.getElementById('f-btn1url').value.trim();
+  const btn2 = document.getElementById('f-btn2').value.trim();
+  const btn2url = document.getElementById('f-btn2url').value.trim();
+  if (btn1 && btn1url) {
+    activity.buttons = [{ label: btn1, url: btn1url }];
+    if (btn2 && btn2url) activity.buttons.push({ label: btn2, url: btn2url });
+  }
+
+  try {
+    const res = await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session': SESSION },
+      body: JSON.stringify(activity),
+    });
+
+    if (res.ok) {
+      document.getElementById('active-game').textContent = '🟢 ' + name;
+    } else {
+      const err = await res.json();
+      alert('Failed: ' + err.error);
+    }
+  } catch (e) {
+    alert('Network error');
+  }
+}
+
+async function clearActivity() {
+  if (!SESSION) return;
+  await fetch('/api/clear', { method: 'POST', headers: { 'x-session': SESSION } });
+  document.getElementById('active-game').textContent = 'No active presence';
+}
+
+// Status polling
+setInterval(async () => {
+  if (!SESSION) return;
+  try {
+    const res = await fetch('/api/status', { headers: { 'x-session': SESSION } });
+    if (res.ok) {
+      const data = await res.json();
+      setConnected(data.connected);
+      if (data.uptime > 0) {
+        const h = Math.floor(data.uptime / 3600);
+        const m = Math.floor((data.uptime % 3600) / 60);
+        document.getElementById('conn-uptime').textContent = `Uptime: ${h}h ${m}m`;
+      }
+    }
+  } catch (e) {}
+}, 15000);
+</script>
+
+</body>
+</html>
