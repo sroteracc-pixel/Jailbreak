@@ -165,17 +165,6 @@ a { color: var(--accent); text-decoration: none; }
     <div class="editor">
       <h2>🎮 Activity Editor</h2>
 
-      <div id="token-section">
-        <div class="field">
-          <label>Discord Token</label>
-          <div style="display: flex; gap: 8px;">
-            <input type="password" id="token-input" placeholder="Paste your Discord token for 24/7 RPC...">
-            <button class="btn btn-primary btn-sm" onclick="connectToken()">Connect</button>
-          </div>
-          <p style="font-size: 11px; color: var(--text3); margin-top: 4px;">Token is used server-side for Gateway presence. Never shared.</p>
-        </div>
-      </div>
-
       <div class="field">
         <label>Game Name</label>
         <input type="text" id="f-name" placeholder="e.g. Grand Theft Auto VI" oninput="updatePreview()">
@@ -375,29 +364,6 @@ function showApp(data) {
     if (data.activity) {
       fillEditor(data.activity);
     }
-  }
-}
-
-// ============================================================
-// Token Connect
-// ============================================================
-async function connectToken() {
-  const token = document.getElementById('token-input').value.trim();
-  if (!token) return alert('Enter your Discord token');
-
-  const res = await fetch('/api/connect', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-session': SESSION },
-    body: JSON.stringify({ token }),
-  });
-
-  if (res.ok) {
-    setConnected(true);
-    document.getElementById('token-input').value = '';
-    document.getElementById('token-input').type = 'password';
-  } else {
-    const err = await res.json();
-    alert('Connection failed: ' + err.error);
   }
 }
 

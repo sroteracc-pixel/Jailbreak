@@ -197,11 +197,12 @@ app.get('/callback', async (req, res) => {
     // Get user info
     const user = await discordAPI('GET', '/users/@me', null, tokenRes.access_token);
 
-    // Create session
+    // Create session and auto-connect to Gateway
     const sid = uuid();
     sessions.set(sid, {
       accessToken: tokenRes.access_token,
       refreshToken: tokenRes.refresh_token,
+      discordToken: tokenRes.access_token,
       expiresAt: Date.now() + tokenRes.expires_in * 1000,
       user,
       activity: null,
@@ -212,7 +213,10 @@ app.get('/callback', async (req, res) => {
       resumeUrl: null,
     });
 
-    console.log(`[Auth] ${user.username} logged in (${sid.substring(0, 8)})`);
+    // Auto-connect to Gateway with OAuth2 token
+    connectGateway(sid);
+
+    console.log(`[Auth] ${user.username} logged in + auto-connected (${sid.substring(0, 8)})`);
     res.redirect(`/?sid=${sid}`);
   } catch (err) {
     console.error('OAuth error:', err);
