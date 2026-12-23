@@ -4,7 +4,102 @@ const https = require('https');
 const WebSocket = require('ws');
 const { v4: uuid } = require('uuid');
 const path = require('path');
-const GAMES = require('./games');
+const { execSync } = require('child_process');
+const fs = require('fs');
+let GAMES = require('./games');
+
+// ============================================================
+// Auto Updater - checks GitHub for new commits every 5 minutes
+// ============================================================
+const REPO_OWNER = process.env.REPO_OWNER || 'sroteracc-pixel';
+const REPO_NAME = process.env.REPO_NAME || 'Jailbreak';
+const UPDATE_BRANCH = process.env.UPDATE_BRANCH || 'main';
+let lastCommitSha = null;
+let updateLog = [];
+
+function log(msg) {
+  const entry = `[${new Date().toISOString()}] ${msg}`;
+  console.log(entry);
+  updateLog.push(entry);
+  if (updateLog.length > 50) updateLog.shift();
+}
+
+function checkForUpdates() {
+  const url = `/repos/${REPO_OWNER}/${REPO_NAME}/commits/${UPDATE_BRANCH}`;
+  discordStyleFetch('api.github.com', url, null, null, (err, data) => {
+    if (err || !data || !data.sha) {
+      log(`[Updater] Failed to check: ${err || 'no data'}`);
+      return;
+    }
+
+    if (!lastCommitSha) {
+      lastCommitSha = data.sha;
+      log(`[Updater] Tracking commit: ${data.sha.substring(0, 7)}`);
+      return;
+    }
+
+    if (data.sha !== lastCommitSha) {
+      log(`[Updater] New commit detected: ${data.sha.substring(0, 7)} (was ${lastCommitSha.substring(0, 7)})`);
+      lastCommitSha = data.sha;
+      pullAndRestart();
+    }
+  });
+}
+
+function discordStyleFetch(hostname, reqPath, body, token, cb) {
+  const req = https.request({
+    hostname,
+    port: 443,
+    path: reqPath,
+    method: 'GET',
+    headers: { 'User-Agent': 'pablo-rpc-updater', 'Accept': 'application/vnd.github.v3+json' },
+  }, (res) => {
+    let body = '';
+    res.on('data', chunk => body += chunk);
+    res.on('end', () => {
+      try { cb(null, JSON.parse(body)); } catch (e) { cb(e); }
+    });
+  });
+  req.on('error', (e) => cb(e));
+  req.end();
+}
+
+function pullAndRestart() {
+  try {
+    log('[Updater] Pulling latest changes...');
+    execSync('git pull origin ' + UPDATE_BRANCH, { cwd: __dirname, timeout: 30000 });
+    log('[Updater] Pull complete.');
+
+    // Reload games.js without restart
+    try {
+      delete require.cache[require.resolve('./games')];
+      GAMES = require('./games');
+      log(`[Updater] Games reloaded: ${GAMES.reduce((a, c) => a + c.items.length, 0)} games`);
+    } catch (e) {
+      log(`[Updater] Games reload failed: ${e.message}`);
+    }
+
+    // Check if server.js or package.json changed - needs full restart
+    const diff = execSync('git diff HEAD~1 --name-only', { cwd: __dirname }).toString();
+    if (diff.includes('server.js') || diff.includes('package.json')) {
+      log('[Updater] Core files changed - installing deps and restarting...');
+      if (diff.includes('package.json')) {
+        execSync('npm install', { cwd: __dirname, timeout: 60000 });
+      }
+      log('[Updater] Restarting process...');
+      process.exit(0); // Railway/Render will auto-restart
+    } else {
+      log('[Updater] Only non-core files changed - hot reloaded.');
+    }
+  } catch (e) {
+    log(`[Updater] Pull failed: ${e.message}`);
+  }
+}
+
+// Check every 5 minutes
+setInterval(checkForUpdates, 5 * 60 * 1000);
+// First check after 10 seconds
+setTimeout(checkForUpdates, 10000);
 
 const app = express();
 app.use(express.json());
@@ -141,6 +236,20 @@ app.get('/api/me', (req, res) => {
 
 app.get('/api/games', (req, res) => {
   res.json(GAMES);
+});
+
+app.get('/api/updates', (req, res) => {
+  res.json({
+    tracking: `${REPO_OWNER}/${REPO_NAME}@${UPDATE_BRANCH}`,
+    lastCommit: lastCommitSha ? lastCommitSha.substring(0, 7) : 'checking...',
+    log: updateLog.slice(-10),
+    gamesCount: GAMES.reduce((a, c) => a + c.items.length, 0),
+  });
+});
+
+app.post('/api/force-update', (req, res) => {
+  checkForUpdates();
+  res.json({ ok: true, message: 'Update check triggered' });
 });
 
 app.post('/api/connect', (req, res) => {
