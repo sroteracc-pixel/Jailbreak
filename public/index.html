@@ -165,6 +165,15 @@ a { color: var(--accent); text-decoration: none; }
     <div class="editor">
       <h2>🎮 Activity Editor</h2>
 
+      <div id="connect-banner" style="background:var(--bg3);border-radius:10px;padding:16px;margin-bottom:20px;display:none;">
+        <div style="font-size:14px;font-weight:600;margin-bottom:6px;">🔗 Connect to Discord Gateway</div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px;">Paste your Discord token to enable 24/7 Rich Presence. One-time setup — stored server-side, never shared.</p>
+        <div style="display:flex;gap:8px;">
+          <input type="password" id="token-input" placeholder="Discord token" style="flex:1;padding:8px 12px;border-radius:8px;border:1px solid var(--bg4);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;outline:none;">
+          <button class="btn btn-primary btn-sm" onclick="connectToken()">Connect</button>
+        </div>
+      </div>
+
       <div class="field">
         <label>Game Name</label>
         <input type="text" id="f-name" placeholder="e.g. Grand Theft Auto VI" oninput="updatePreview()">
@@ -361,9 +370,26 @@ function showApp(data) {
 
   if (data.connected) {
     setConnected(true);
-    if (data.activity) {
-      fillEditor(data.activity);
-    }
+    if (data.activity) fillEditor(data.activity);
+  } else {
+    document.getElementById('connect-banner').style.display = 'block';
+  }
+}
+
+async function connectToken() {
+  const token = document.getElementById('token-input').value.trim();
+  if (!token) return alert('Enter your Discord token');
+  const res = await fetch('/api/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session': SESSION },
+    body: JSON.stringify({ token }),
+  });
+  if (res.ok) {
+    setConnected(true);
+    document.getElementById('connect-banner').style.display = 'none';
+  } else {
+    const err = await res.json();
+    alert('Connection failed: ' + err.error);
   }
 }
 
@@ -372,6 +398,7 @@ function setConnected(on) {
   document.getElementById('status-label').textContent = on ? 'Connected' : 'Disconnected';
   document.getElementById('conn-status').textContent = on ? '🟢 Gateway connected' : '🔴 Not connected';
   document.getElementById('conn-status').style.color = on ? 'var(--green)' : 'var(--red)';
+  document.getElementById('connect-banner').style.display = on ? 'none' : 'block';
 }
 
 // ============================================================
